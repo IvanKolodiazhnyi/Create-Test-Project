@@ -1,79 +1,78 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from "@playwright/test";
+import dotenv from "dotenv";
+import path from "path";
 
-/**
- * Read environment variables from file.
- * https://github.com/motdotla/dotenv
- */
-// import dotenv from 'dotenv';
-// import path from 'path';
-// dotenv.config({ path: path.resolve(__dirname, '.env') });
+// 1. ІНІЦІАЛІЗАЦІЯ СЕРЕДОВИЩА
+// Надійно підключаємо .env файл, щоб конфіг бачив паролі та URL
+dotenv.config({ path: path.resolve(__dirname, ".env") });
 
-/**
- * See https://playwright.dev/docs/test-configuration.
- */
 export default defineConfig({
-  testDir: './tests',
-  /* Run tests in files in parallel */
-  fullyParallel: true,
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
-  forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
-  /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
-  use: {
-    /* Base URL to use in actions like `await page.goto('')`. */
-    // baseURL: 'http://localhost:3000',
+  // 2. ГЛОБАЛЬНІ НАЛАШТУВАННЯ (Global Settings)
+  testDir: "./tests", // Вказуємо папку, де лежать наші тести і сетапи
+  fullyParallel: true, // Запускаємо тести паралельно (економить час)
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+  // Забороняє test.only на CI. Якщо ти випадково закомітиш test.only,
+  // GitHub Actions впаде з помилкою, щоб ти не пропустив інші тести.
+  forbidOnly: !!process.env.CI,
+
+  // Кількість перезапусків (Retries), якщо тест впав:
+  // На CI (GitHub) робимо 2 перезапуски (бо бувають мікро-глюки мережі).
+  // Локально ставимо 0, щоб тест одразу падав і ми йшли його дебажити.
+  retries: process.env.CI ? 2 : 0,
+
+  // Кількість потоків (Workers):
+  // На CI краще 1 (або 50%), щоб не перевантажити безкоштовний сервер GitHub.
+  // Локально (undefined) Playwright сам забере всі вільні ядра твого процесора.
+  workers: process.env.CI ? 1 : undefined,
+
+  reporter: "html", // Генерувати красивий HTML звіт після прогону
+
+  // 3. СПІЛЬНІ НАЛАШТУВАННЯ ДЛЯ ВСІХ ТЕСТІВ (Shared `use` Options)
+  use: {
+    // Базовий URL. Тепер у тестах можна писати просто page.goto('/cart')
+    baseURL: process.env.SAUCE_URL,
+
+    // Зберігати "сліди" (Traces) ТІЛЬКИ якщо тест впав.
+    // Це супер економить пам'ять, порівняно з 'on'.
+    trace: "retain-on-failure",
+
+    // Робити скріншот ТІЛЬКИ при падінні.
+    screenshot: "only-on-failure",
+
+    // Відео можна вимкнути, бо є trace, який набагато інформативніший.
+    video: "off",
+    testIdAttribute: 'data-test',
   },
 
-  /* Configure projects for major browsers */
+  // 4. ПРОЕКТИ (Projects - Розподіл обов'язків)
   projects: [
+    // Технічний проект: Запускається першим, логіниться і створює user.json
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      name: "setup",
+      testMatch: /.*\.setup\.ts/,
     },
 
+    // Основний робочий проект
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: ".auth/user.json", // Беремо готові куки
+      },
+      dependencies: ["setup"], // Кажемо: "Чекай, поки setup не закінчить роботу"
+    },
+
+    // Для кросбраузерності можна розкоментувати Firefox чи Safari (WebKit),
+    // вказавши їм таку ж залежність від 'setup'.
+    /*
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      use: { 
+        ...devices['Desktop Firefox'],
+        storageState: '.auth/user.json',
+      },
+      dependencies: ['setup'],
     },
-
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-    },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-    // },
+    */
   ],
-
-  /* Run your local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run start',
-  //   url: 'http://localhost:3000',
-  //   reuseExistingServer: !process.env.CI,
-  // },
 });
